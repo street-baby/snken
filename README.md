@@ -12,9 +12,11 @@
 | 每日 00:00 环境 × 团队维度健康率统计入库 | Celery Beat `crontab(minute=0, hour=0)` 统计近 24 小时 `[T-24h, T)` 成功次数 / 总巡检次数，幂等写入 `DailyHealthStat`，支持按环境 × 团队汇总查询 | `apps/monitor/services.py`, `apps/monitor/tasks.py` |
 | 请求耗时中间件 | `RequestTimingMiddleware` 使用 `time.perf_counter()` 统计耗时，写入响应头 `X-Request-Duration-Ms`、结构化日志及 `RequestLatencyLog` 表 | `apps/monitor/middleware.py` |
 
-## API 接口清单
+## API 接口与前端控制台
 
-启动服务后可访问 Swagger 交互式文档：`http://127.0.0.1:8000/api/docs/`
+启动服务后可直接访问：
+- **可视化巡检控制台（前端）**：`http://127.0.0.1:8000/`
+- **Swagger 交互式接口文档**：`http://127.0.0.1:8000/api/docs/`
 
 - **环境管理**：`GET/POST /api/environments/`、`GET/PUT/PATCH/DELETE /api/environments/{id}/`
 - **团队管理**：`GET/POST /api/teams/`、`GET/PUT/PATCH/DELETE /api/teams/{id}/`

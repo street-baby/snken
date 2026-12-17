@@ -1,10 +1,12 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db.models import Count, ProtectedError, Sum
+from django.views.generic import TemplateView
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.monitor.models import (
     DailyHealthStat,
@@ -23,7 +25,8 @@ from apps.monitor.serializers import (
     ServiceSerializer,
     TeamSerializer,
 )
-from apps.monitor.services import perform_health_check
+from apps.monitor.services import compute_daily_health_stats, perform_health_check
+from apps.monitor.tasks import rotate_service_tokens
 
 
 class ProtectedDeleteMixin:
@@ -143,3 +146,29 @@ class RequestLatencyLogViewSet(viewsets.ReadOnlyModelViewSet):
     filterset_fields = ["method", "status_code"]
     search_fields = ["path"]
     ordering_fields = ["id", "duration_ms", "created_at"]
+
+
+class DashboardView(TemplateView):
+    template_name = "monitor/index.html"
+
+
+class TriggerTokenRotationView(APIView):
+    @extend_schema(
+        summary="手动触发一次全量活跃服务 Token 加密轮换",
+        request=None,
+        responses={200: {"type": "object", "properties": {"rotated_count": {"type": "integer"}}}},
+    )
+    def post(self, request):
+        rotated_count = rotate_service_tokens()
+        return Response({"rotated_count": rotated_count}, status=status.HTTP_200_OK)
+
+
+class TriggerDailyStatsView(APIView):
+    @extend_schema(
+        summary="手动触发一次近 24 小时健康率统计入库",
+        request=None,
+        responses={200: {"type": "object", "properties": {"written_count": {"type": "integer"}}}},
+    )
+    def post(self, request):
+        written_count = compute_daily_health_stats()
+        return Response({"written_count": written_count}, status=status.HTTP_200_OK)

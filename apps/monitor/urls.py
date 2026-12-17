@@ -1,3 +1,4 @@
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from apps.monitor.views import (
@@ -7,6 +8,8 @@ from apps.monitor.views import (
     RequestLatencyLogViewSet,
     ServiceViewSet,
     TeamViewSet,
+    TriggerDailyStatsView,
+    TriggerTokenRotationView,
 )
 
 router = DefaultRouter()
@@ -17,4 +20,8 @@ router.register("health-check-logs", HealthCheckLogViewSet, basename="health-che
 router.register("daily-health-stats", DailyHealthStatViewSet, basename="daily-health-stat")
 router.register("request-latencies", RequestLatencyLogViewSet, basename="request-latency")
 
-urlpatterns = router.urls
+urlpatterns = [
+    *router.urls,
+    path("ops/rotate-tokens/", TriggerTokenRotationView.as_view(), name="ops-rotate-tokens"),
+    path("ops/aggregate-stats/", TriggerDailyStatsView.as_view(), name="ops-aggregate-stats"),
+]

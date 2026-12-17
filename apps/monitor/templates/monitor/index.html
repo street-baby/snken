@@ -1,0 +1,314 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>内网服务健康巡检控制台</title>
+  <link rel="stylesheet" href="{% static 'monitor/styles.css' %}" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左侧导航栏 -->
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="pulse-dot"></span>
+        </div>
+        <div>
+          <div class="brand-title">PulseGrid</div>
+          <div class="brand-sub">内网服务健康巡检控制台</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-tab="services" type="button">
+          <span class="nav-label">服务巡检</span>
+          <span class="nav-count" id="nav-count-services">0</span>
+        </button>
+        <button class="nav-item" data-tab="topology" type="button">
+          <span class="nav-label">环境与团队</span>
+          <span class="nav-count" id="nav-count-teams">0</span>
+        </button>
+        <button class="nav-item" data-tab="logs" type="button">
+          <span class="nav-label">巡检记录</span>
+          <span class="nav-count" id="nav-count-logs">0</span>
+        </button>
+        <button class="nav-item" data-tab="stats" type="button">
+          <span class="nav-label">每日健康率</span>
+          <span class="nav-count" id="nav-count-stats">0</span>
+        </button>
+        <button class="nav-item" data-tab="latencies" type="button">
+          <span class="nav-label">请求耗时监控</span>
+          <span class="nav-count" id="nav-count-latencies">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="schedule-card">
+          <div class="schedule-title">Celery Beat 定时任务</div>
+          <div class="schedule-row">
+            <span>Token 加密轮换</span>
+            <span class="mono">每 8 小时</span>
+          </div>
+          <div class="schedule-row">
+            <span>24h 健康率统计</span>
+            <span class="mono">每日 00:00</span>
+          </div>
+        </div>
+        <a class="docs-link" href="/api/docs/" target="_blank" rel="noopener">
+          打开 Swagger 接口文档 ↗
+        </a>
+      </div>
+    </aside>
+
+    <!-- 主工作区 -->
+    <div class="workspace">
+      <header class="topbar">
+        <div>
+          <h1 class="page-title" id="page-title">服务巡检</h1>
+          <p class="page-subtitle" id="page-subtitle">管理内网 HTTP 服务配置、加密巡检 Token 并按需发起实时状态探测</p>
+        </div>
+
+        <div class="topbar-right">
+          <div class="telemetry-pill" title="来自 Django RequestTimingMiddleware 注入的 X-Request-Duration-Ms 响应头">
+            <span class="telemetry-dot"></span>
+            <span class="telemetry-label">最近 API 耗时</span>
+            <span class="telemetry-value mono" id="live-latency">-- ms</span>
+          </div>
+          <button class="btn btn-ghost" id="btn-refresh-all" type="button">刷新数据</button>
+        </div>
+      </header>
+
+      <!-- 核心指标概览条 -->
+      <section class="kpi-strip" aria-label="运行指标">
+        <article class="kpi-card">
+          <div class="kpi-label">纳管服务总数</div>
+          <div class="kpi-value mono" id="kpi-services">0</div>
+          <div class="kpi-meta" id="kpi-active-services">活跃 0 个</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">覆盖环境 / 团队</div>
+          <div class="kpi-value mono" id="kpi-env-team">0 / 0</div>
+          <div class="kpi-meta">多表外键关联</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">最近巡检通过率</div>
+          <div class="kpi-value mono" id="kpi-recent-rate">--</div>
+          <div class="kpi-meta" id="kpi-recent-count">近 20 条巡检</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">平均请求耗时</div>
+          <div class="kpi-value mono" id="kpi-avg-latency">-- ms</div>
+          <div class="kpi-meta">中间件实时采集</div>
+        </article>
+      </section>
+
+      <!-- 主内容面板 -->
+      <main class="content">
+        <!-- Tab 1: 服务巡检 -->
+        <section class="panel active" id="panel-services">
+          <div class="toolbar">
+            <div class="filters">
+              <select id="filter-service-env" class="input select" aria-label="按环境筛选">
+                <option value="">全部环境</option>
+              </select>
+              <select id="filter-service-team" class="input select" aria-label="按团队筛选">
+                <option value="">全部团队</option>
+              </select>
+              <input id="filter-service-search" class="input search" type="search" placeholder="搜索服务名或地址..." />
+            </div>
+            <div class="actions">
+              <button class="btn btn-secondary" id="btn-rotate-tokens" type="button">立即轮换全部 Token</button>
+              <button class="btn btn-primary" id="btn-new-service" type="button">+ 新增服务</button>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>服务名称</th>
+                  <th>环境</th>
+                  <th>负责团队</th>
+                  <th>探测目标</th>
+                  <th>Token 状态</th>
+                  <th>最近结果</th>
+                  <th class="col-actions">操作</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-services"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Tab 2: 环境与团队 -->
+        <section class="panel" id="panel-topology">
+          <div class="split-grid">
+            <div class="section-block">
+              <div class="toolbar">
+                <h2 class="section-heading">环境管理 (Environment)</h2>
+                <button class="btn btn-primary btn-sm" id="btn-new-env" type="button">+ 新增环境</button>
+              </div>
+              <div class="table-card">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>环境名</th>
+                      <th>描述</th>
+                      <th class="col-actions">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-environments"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="section-block">
+              <div class="toolbar">
+                <h2 class="section-heading">负责团队 (Team)</h2>
+                <button class="btn btn-primary btn-sm" id="btn-new-team" type="button">+ 新增团队</button>
+              </div>
+              <div class="table-card">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>团队名称</th>
+                      <th>负责人</th>
+                      <th>联系邮箱</th>
+                      <th class="col-actions">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-teams"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 3: 巡检记录 -->
+        <section class="panel" id="panel-logs">
+          <div class="toolbar">
+            <div class="filters">
+              <select id="filter-log-healthy" class="input select" aria-label="按健康状态筛选">
+                <option value="">全部状态</option>
+                <option value="true">健康 (OK)</option>
+                <option value="false">异常 (FAIL)</option>
+              </select>
+            </div>
+            <div class="actions">
+              <button class="btn btn-ghost" id="btn-refresh-logs" type="button">刷新记录</button>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>服务</th>
+                  <th>环境 / 团队</th>
+                  <th>状态码</th>
+                  <th>结果</th>
+                  <th>耗时</th>
+                  <th>触发方式</th>
+                  <th>诊断信息</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-logs"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Tab 4: 每日健康率 -->
+        <section class="panel" id="panel-stats">
+          <div class="toolbar">
+            <div class="filters">
+              <input id="filter-stat-date" class="input" type="date" aria-label="统计日期" />
+              <select id="filter-stat-env" class="input select" aria-label="按环境筛选">
+                <option value="">全部环境</option>
+              </select>
+              <select id="filter-stat-team" class="input select" aria-label="按团队筛选">
+                <option value="">全部团队</option>
+              </select>
+            </div>
+            <div class="actions">
+              <button class="btn btn-primary" id="btn-run-aggregate" type="button">立即生成 24h 健康率统计</button>
+            </div>
+          </div>
+
+          <h2 class="section-heading sub-heading">环境 × 团队维度汇总</h2>
+          <div class="summary-grid" id="stats-summary-grid"></div>
+
+          <h2 class="section-heading sub-heading">服务级每日统计明细</h2>
+          <div class="table-card">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>统计日期</th>
+                  <th>环境</th>
+                  <th>团队</th>
+                  <th>服务</th>
+                  <th>成功 / 总次数</th>
+                  <th>健康率</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-stats"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Tab 5: 请求耗时监控 -->
+        <section class="panel" id="panel-latencies">
+          <div class="toolbar">
+            <div class="filters">
+              <select id="filter-latency-method" class="input select" aria-label="请求方法筛选">
+                <option value="">全部方法</option>
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+                <option value="PATCH">PATCH</option>
+                <option value="PUT">PUT</option>
+                <option value="DELETE">DELETE</option>
+              </select>
+            </div>
+            <div class="actions">
+              <button class="btn btn-ghost" id="btn-refresh-latencies" type="button">刷新耗时日志</button>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>记录时间</th>
+                  <th>方法</th>
+                  <th>请求路径</th>
+                  <th>状态码</th>
+                  <th>请求耗时</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-latencies"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 通用弹窗 -->
+  <div class="modal-backdrop hidden" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">新增</h3>
+        <button class="icon-btn" id="modal-close" type="button" aria-label="关闭">✕</button>
+      </div>
+      <form id="modal-form" class="modal-body"></form>
+    </div>
+  </div>
+
+  <!-- Toast 提示容器 -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script type="module" src="{% static 'monitor/app.js' %}"></script>
+</body>
+</html>
