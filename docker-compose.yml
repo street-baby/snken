@@ -1,0 +1,54 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DJANGO_DEBUG: "true"
+      DJANGO_SECRET_KEY: "dev-secret-key-change-me"
+      TOKEN_ENCRYPTION_KEY: ""
+      DB_NAME: "/data/db.sqlite3"
+      CELERY_BROKER_URL: "redis://redis:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/1"
+    volumes:
+      - app_data:/data
+    depends_on:
+      - redis
+
+  celery_worker:
+    build: .
+    command: celery -A config worker -l info
+    environment:
+      DJANGO_SECRET_KEY: "dev-secret-key-change-me"
+      TOKEN_ENCRYPTION_KEY: ""
+      DB_NAME: "/data/db.sqlite3"
+      CELERY_BROKER_URL: "redis://redis:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/1"
+    volumes:
+      - app_data:/data
+    depends_on:
+      - redis
+      - web
+
+  celery_beat:
+    build: .
+    command: celery -A config beat -l info
+    environment:
+      DJANGO_SECRET_KEY: "dev-secret-key-change-me"
+      TOKEN_ENCRYPTION_KEY: ""
+      DB_NAME: "/data/db.sqlite3"
+      CELERY_BROKER_URL: "redis://redis:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/1"
+    volumes:
+      - app_data:/data
+    depends_on:
+      - redis
+      - web
+
+volumes:
+  app_data:
