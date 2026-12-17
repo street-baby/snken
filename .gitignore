@@ -9,9 +9,10 @@ venv/
 .coverage
 htmlcov/
 
-# Django
+# Django & Celery
 db.sqlite3
 *.sqlite3
+celerybeat-schedule*
 staticfiles/
 media/
 
